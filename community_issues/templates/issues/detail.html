@@ -1,0 +1,241 @@
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block title %}Issue Details - Community Issues{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-8">
+        <!-- Main Issue Card -->
+        <div class="card shadow mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h4 class="mb-0">{{ issue.title }}</h4>
+                <span class="badge 
+                    {% if issue.status == 'pending' %}bg-warning text-dark
+                    {% elif issue.status == 'in_progress' %}bg-info text-white
+                    {% elif issue.status == 'resolved' %}bg-success text-white
+                    {% else %}bg-danger text-white{% endif %} fs-6">
+                    {{ issue.get_status_display }}
+                </span>
+            </div>
+            <div class="card-body">
+                {% if issue.photo %}
+                <div class="text-center mb-4">
+                    <img src="{{ issue.photo.url }}" class="img-fluid rounded" alt="{{ issue.title }}" 
+                         style="max-height: 400px;">
+                </div>
+                {% endif %}
+                
+                <div class="row mb-4">
+                    <div class="col-md-6">
+                        <p><strong><i class="fas fa-tag me-2"></i>Category:</strong> {{ issue.get_category_display }}</p>
+                        <p><strong><i class="fas fa-map-marker-alt me-2"></i>Location:</strong> {{ issue.location }}</p>
+                        {% if issue.latitude and issue.longitude %}
+                        <p><strong><i class="fas fa-globe me-2"></i>Coordinates:</strong> {{ issue.latitude }}, {{ issue.longitude }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <p><strong><i class="fas fa-user me-2"></i>Reported by:</strong> {{ issue.created_by.username }}</p>
+                        <p><strong><i class="fas fa-calendar me-2"></i>Reported on:</strong> {{ issue.created_at|date:"F j, Y, g:i a" }}</p>
+                        <p><strong><i class="fas fa-clock me-2"></i>Last updated:</strong> {{ issue.updated_at|date:"F j, Y, g:i a" }}</p>
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <h5>Description</h5>
+                    <p class="lead">{{ issue.description|linebreaks }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Assignment Section -->
+        {% if user.role == 'admin' %}
+            {% if not issue.assignment %}
+            <div class="card shadow mb-4 border-primary">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">
+                        <i class="fas fa-user-plus me-2"></i>Assign to Worker
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div id="assign-messages"></div>
+                    
+                    <form id="assign-form">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label for="worker-select" class="form-label">Select Worker</label>
+                            <select class="form-select" id="worker-select" required>
+                                <option value="">Choose a worker...</option>
+                                {% if workers %}
+                                    {% for worker in workers %}
+                                        <option value="{{ worker.id }}">{{ worker.username }}</option>
+                                    {% endfor %}
+                                {% else %}
+                                    <option value="" disabled>No workers available</option>
+                                {% endif %}
+                            </select>
+                            {% if not workers %}
+                                <small class="text-danger">No workers found. Please create a worker user first.</small>
+                            {% endif %}
+                        </div>
+                        <div class="mb-3">
+                            <label for="assignment-notes" class="form-label">Assignment Notes (Optional)</label>
+                            <textarea class="form-control" id="assignment-notes" rows="2" placeholder="Add any instructions for the worker..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100" id="assign-btn" {% if not workers %}disabled{% endif %}>
+                            <i class="fas fa-check-circle me-2"></i>Assign to Worker
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <div class="card shadow mb-4 border-info">
+                <div class="card-header bg-info text-white">
+                    <h5 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Assignment Details
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <p><strong>Assigned to:</strong> {{ issue.assignment.worker.username }}</p>
+                        <p><strong>Assigned by:</strong> {{ issue.assignment.assigned_by.username|default:"Admin" }}</p>
+                        <p><strong>Assigned on:</strong> {{ issue.assignment.assigned_at|date:"F j, Y" }}</p>
+                        {% if issue.assignment.completed_at %}
+                            <p><strong>Completed on:</strong> {{ issue.assignment.completed_at|date:"F j, Y" }}</p>
+                        {% endif %}
+                    </div>
+                    {% if issue.assignment.notes %}
+                        <div class="alert alert-info">
+                            <strong>Notes:</strong> {{ issue.assignment.notes }}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        {% endif %}
+
+        <!-- Back to List Button -->
+        <div class="card shadow">
+            <div class="card-body">
+                <a href="/issues/" class="btn btn-outline-secondary w-100">
+                    <i class="fas fa-arrow-left me-2"></i>Back to Issues List
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    console.log("✅ Issue detail page loaded");
+    console.log("User role: {{ user.role }}");
+    console.log("Workers available: {{ workers|length }}");
+    
+    // Handle assignment form submission
+    $('#assign-form').on('submit', function(e) {
+        e.preventDefault();
+        console.log("📝 Assignment form submitted");
+        
+        const issueId = {{ issue.id }};
+        const workerId = $('#worker-select').val();
+        const notes = $('#assignment-notes').val();
+        
+        console.log("Issue ID:", issueId);
+        console.log("Worker ID:", workerId);
+        console.log("Notes:", notes);
+        
+        if (!workerId) {
+            showMessage('Please select a worker', 'danger');
+            return;
+        }
+        
+        $('#assign-btn').prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-2"></i>Assigning...');
+        
+        const token = localStorage.getItem('access_token');
+        
+        if (!token) {
+            showMessage('You are not authenticated. Please login again.', 'danger');
+            window.location.href = '/login/';
+            return;
+        }
+        
+        $.ajax({
+            url: `/api/issues/${issueId}/assign/`,
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'X-CSRFToken': getCookie('csrftoken'),
+                'Content-Type': 'application/json'
+            },
+            data: JSON.stringify({
+                worker: parseInt(workerId),
+                notes: notes
+            }),
+            success: function(response) {
+                console.log("✅ Assignment successful:", response);
+                showMessage('Issue assigned successfully! Refreshing...', 'success');
+                setTimeout(function() {
+                    location.reload();
+                }, 1500);
+            },
+            error: function(xhr) {
+                console.error("❌ Assignment failed:", xhr);
+                
+                $('#assign-btn').prop('disabled', false).html('<i class="fas fa-check-circle me-2"></i>Assign to Worker');
+                
+                let errorMsg = 'Failed to assign issue. ';
+                if (xhr.responseJSON) {
+                    if (xhr.responseJSON.error) {
+                        errorMsg += xhr.responseJSON.error;
+                    } else if (xhr.responseJSON.detail) {
+                        errorMsg += xhr.responseJSON.detail;
+                    } else {
+                        errorMsg += 'Please try again.';
+                    }
+                } else {
+                    errorMsg += 'Please try again.';
+                }
+                
+                showMessage(errorMsg, 'danger');
+            }
+        });
+    });
+    
+    function showMessage(message, type) {
+        const alertClass = type === 'success' ? 'alert-success' : 'alert-danger';
+        const html = `
+            <div class="alert ${alertClass} alert-dismissible fade show" role="alert">
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        `;
+        $('#assign-messages').html(html);
+        
+        if (type === 'success') {
+            setTimeout(function() {
+                $('.alert').alert('close');
+            }, 3000);
+        }
+    }
+});
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}

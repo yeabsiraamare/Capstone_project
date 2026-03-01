@@ -1,0 +1,313 @@
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block title %}All Issues - Community Issues{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center">
+            <h2>
+                <i class="fas fa-list me-2"></i>All Community Issues
+            </h2>
+            <a href="{% url 'issue-create' %}" class="btn btn-primary">
+                <i class="fas fa-plus-circle me-2"></i>Report New Issue
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-filter me-2"></i>Filter Issues
+                </h5>
+            </div>
+            <div class="card-body">
+                <form id="filter-form" class="row g-3">
+                    <div class="col-md-3">
+                        <label for="status" class="form-label">Status</label>
+                        <select class="form-select" id="status" name="status">
+                            <option value="">All Status</option>
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="resolved">Resolved</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="category" class="form-label">Category</label>
+                        <select class="form-select" id="category" name="category">
+                            <option value="">All Categories</option>
+                            <option value="streetlight">Street Light</option>
+                            <option value="water_leak">Water Leak</option>
+                            <option value="trash">Trash Overflow</option>
+                            <option value="pothole">Pothole</option>
+                            <option value="infrastructure">Infrastructure</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="search" class="form-label">Search</label>
+                        <input type="text" class="form-control" id="search" name="search" placeholder="Search by title or location...">
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="fas fa-search me-2"></i>Apply Filters
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Issues List -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-exclamation-circle me-2"></i>Issues
+                </h5>
+                <span class="badge bg-primary" id="issue-count">0</span>
+            </div>
+            <div class="card-body">
+                <div id="loading-spinner" class="text-center py-5" style="display: none;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+                <div id="issues-container" class="row">
+                    <!-- Issues will be loaded here via JavaScript -->
+                </div>
+                <div id="pagination-container" class="mt-4">
+                    <!-- Pagination will be loaded here -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Get CSRF token from cookie
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+// Get access token from localStorage or cookie
+function getAccessToken() {
+    // Try to get from localStorage first
+    let token = localStorage.getItem('access_token');
+    
+    // If not in localStorage, try to get from cookie
+    if (!token) {
+        token = getCookie('access_token');
+    }
+    
+    return token;
+}
+
+$(document).ready(function() {
+    let currentPage = 1;
+
+    function loadIssues(filters = {}) {
+    $('#loading-spinner').show();
+    $('#issues-container').empty();
+    
+    // Add pagination to filters
+    filters.page = currentPage;
+    
+    // Get the access token
+    const token = localStorage.getItem('access_token');
+    
+    // If no token, redirect to login
+    if (!token) {
+        window.location.href = '/login/';
+        return;
+    }
+    
+    $.ajax({
+        url: '/api/issues/',
+        method: 'GET',
+        headers: {
+            'Authorization': `Bearer ${token}`,
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        data: filters,
+        success: function(response) {
+            displayIssues(response.results || response);
+            displayPagination(response);
+            $('#loading-spinner').hide();
+        },
+        error: function(xhr) {
+            console.error('Failed to load issues:', xhr.responseJSON);
+            
+            if (xhr.status === 401) {
+                // Token expired - redirect to login
+                localStorage.removeItem('access_token');
+                localStorage.removeItem('refresh_token');
+                window.location.href = '/login/';
+            } else {
+                $('#issues-container').html(`
+                    <div class="col-12 text-center py-5">
+                        <i class="fas fa-exclamation-triangle fa-3x text-danger mb-3"></i>
+                        <h5 class="text-muted">Failed to load issues</h5>
+                        <p class="text-muted">Please try refreshing the page</p>
+                    </div>
+                `);
+            }
+            
+            $('#loading-spinner').hide();
+        }
+    });
+}
+
+    function displayIssues(issues) {
+        const container = $('#issues-container');
+        container.empty();
+        
+        if (!issues || issues.length === 0) {
+            container.html(`
+                <div class="col-12 text-center py-5">
+                    <i class="fas fa-clipboard-list fa-3x text-muted mb-3"></i>
+                    <h5 class="text-muted">No issues found</h5>
+                    <p class="text-muted">Be the first to report an issue!</p>
+                    <a href="{% url 'issue-create' %}" class="btn btn-primary mt-2">
+                        <i class="fas fa-plus me-2"></i>Report Issue
+                    </a>
+                </div>
+            `);
+            $('#issue-count').text('0');
+            return;
+        }
+
+        $('#issue-count').text(issues.length);
+        
+        issues.forEach(issue => {
+            const statusClass = 
+                issue.status === 'pending' ? 'bg-warning text-dark' :
+                issue.status === 'in_progress' ? 'bg-info text-white' :
+                issue.status === 'resolved' ? 'bg-success text-white' : 'bg-danger text-white';
+            
+            const statusDisplay = 
+                issue.status === 'pending' ? 'Pending' :
+                issue.status === 'in_progress' ? 'In Progress' :
+                issue.status === 'resolved' ? 'Resolved' : 'Rejected';
+            
+            const issueCard = `
+                <div class="col-md-6 col-lg-4 mb-4">
+                    <div class="card h-100">
+                        ${issue.photo ? `
+                            <img src="${issue.photo}" class="card-img-top" alt="${issue.title}" style="height: 200px; object-fit: cover;">
+                        ` : `
+                            <div class="card-img-top bg-light d-flex align-items-center justify-content-center" style="height: 200px;">
+                                <i class="fas fa-image fa-3x text-muted"></i>
+                            </div>
+                        `}
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h5 class="card-title mb-0">${issue.title}</h5>
+                                <span class="badge ${statusClass}">${statusDisplay}</span>
+                            </div>
+                            <p class="card-text text-muted small">
+                                <i class="fas fa-map-marker-alt me-1"></i>${issue.location || 'Location not specified'}
+                            </p>
+                            <p class="card-text">${issue.description.substring(0, 100)}${issue.description.length > 100 ? '...' : ''}</p>
+                            <div class="d-flex justify-content-between align-items-center mt-3">
+                                <small class="text-muted">
+                                    <i class="fas fa-user me-1"></i>${issue.created_by_details?.username || 'Unknown'}
+                                </small>
+                                <small class="text-muted">
+                                    <i class="fas fa-calendar me-1"></i>${new Date(issue.created_at).toLocaleDateString()}
+                                </small>
+                            </div>
+                        </div>
+                        <div class="card-footer bg-transparent">
+                            <a href="/issues/${issue.id}/" class="btn btn-outline-primary btn-sm w-100">
+                                <i class="fas fa-eye me-2"></i>View Details
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.append(issueCard);
+        });
+    }
+
+    function displayPagination(data) {
+        const paginationContainer = $('#pagination-container');
+        paginationContainer.empty();
+        
+        if (!data.count || data.count <= 10) return;
+        
+        const totalPages = Math.ceil(data.count / 10);
+        let paginationHtml = '<nav><ul class="pagination justify-content-center">';
+        
+        // Previous button
+        paginationHtml += `<li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+            <a class="page-link" href="#" data-page="${currentPage - 1}">Previous</a>
+        </li>`;
+        
+        // Page numbers
+        for (let i = 1; i <= totalPages; i++) {
+            paginationHtml += `<li class="page-item ${currentPage === i ? 'active' : ''}">
+                <a class="page-link" href="#" data-page="${i}">${i}</a>
+            </li>`;
+        }
+        
+        // Next button
+        paginationHtml += `<li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+            <a class="page-link" href="#" data-page="${currentPage + 1}">Next</a>
+        </li>`;
+        
+        paginationHtml += '</ul></nav>';
+        paginationContainer.html(paginationHtml);
+        
+        // Handle pagination clicks
+        $('.page-link').click(function(e) {
+            e.preventDefault();
+            const page = $(this).data('page');
+            if (page && page !== currentPage) {
+                currentPage = page;
+                loadIssues(getFilterParams());
+            }
+        });
+    }
+
+    function getFilterParams() {
+        return {
+            status: $('#status').val(),
+            category: $('#category').val(),
+            search: $('#search').val()
+        };
+    }
+
+    // Handle filter form submission
+    $('#filter-form').submit(function(e) {
+        e.preventDefault();
+        currentPage = 1;
+        loadIssues(getFilterParams());
+    });
+
+    // Initial load
+    loadIssues({});
+});
+</script>
+{% endblock %}

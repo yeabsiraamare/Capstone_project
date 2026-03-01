@@ -1,0 +1,312 @@
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block title %}Dashboard - Community Issues{% endblock %}
+
+{% block content %}
+<!-- Welcome Section -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="dashboard-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h2 class="mb-2">Welcome, {{ user.username }}!</h2>
+                    <p class="mb-0">
+                        <i class="fas fa-map-marker-alt me-2"></i>
+                        {% if user.address %}{{ user.address }}{% else %}Please update your address{% endif %}
+                    </p>
+                </div>
+                <div class="text-end">
+                    <i class="fas fa-user-circle fa-4x"></i>
+                    <div class="mt-2">
+                        <span class="badge bg-light text-dark">{{ user.get_role_display }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3 mb-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-1">Total Issues</h6>
+                        <h2 class="mb-0">{{ total_issues|default:0 }}</h2>
+                    </div>
+                    <i class="fas fa-exclamation-circle fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-3">
+        <div class="card bg-warning text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-1">Pending</h6>
+                        <h2 class="mb-0">{{ pending_count|default:0 }}</h2>
+                    </div>
+                    <i class="fas fa-clock fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-1">In Progress</h6>
+                        <h2 class="mb-0">{{ in_progress_count|default:0 }}</h2>
+                    </div>
+                    <i class="fas fa-spinner fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-1">Resolved</h6>
+                        <h2 class="mb-0">{{ resolved_count|default:0 }}</h2>
+                    </div>
+                    <i class="fas fa-check-circle fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-bolt me-2"></i>Quick Actions
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3 mb-2">
+                        <a href="/issues/create/" class="btn btn-outline-primary w-100">
+                            <i class="fas fa-plus-circle me-2"></i>Report Issue
+                        </a>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <a href="/issues/" class="btn btn-outline-info w-100">
+                            <i class="fas fa-list me-2"></i>View All Issues
+                        </a>
+                    </div>
+                    {% if user.role == 'worker' %}
+                    <div class="col-md-3 mb-2">
+                        <a href="/worker/assignments/" class="btn btn-outline-warning w-100">
+                            <i class="fas fa-tasks me-2"></i>My Assignments
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% if user.role == 'admin' %}
+                    <div class="col-md-3 mb-2">
+                        <a href="/admin/analytics/" class="btn btn-outline-success w-100">
+                            <i class="fas fa-chart-bar me-2"></i>Analytics
+                        </a>
+                    </div>
+                    {% endif %}
+                    <div class="col-md-3 mb-2">
+                        <a href="/profile/" class="btn btn-outline-secondary w-100">
+                            <i class="fas fa-user-cog me-2"></i>Profile Settings
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Issues -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-history me-2"></i>Recent Issues
+                </h5>
+                <a href="/issues/" class="btn btn-sm btn-primary">View All</a>
+            </div>
+            <div class="card-body">
+                <div id="loading-spinner" class="text-center py-4" style="display: none;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+                <div id="issues-container" class="row">
+                    <!-- Issues will be loaded here via JavaScript -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Helper function to get cookie
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+$(document).ready(function() {
+    console.log("✅ Dashboard loaded");
+    loadRecentIssues();
+});
+
+function loadRecentIssues() {
+    console.log("📝 Loading recent issues...");
+    $('#loading-spinner').show();
+    
+    // Get token from localStorage
+    const token = localStorage.getItem('access_token');
+    console.log("Token exists:", !!token);
+    
+    if (!token) {
+        console.log("❌ No token found");
+        $('#issues-container').html(`
+            <div class="col-12 text-center py-4">
+                <p class="text-muted">Please <a href="/login/">login</a> to see issues</p>
+            </div>
+        `);
+        $('#loading-spinner').hide();
+        return;
+    }
+    
+    $.ajax({
+        url: '/api/issues/',
+        method: 'GET',
+        headers: {
+            'Authorization': `Bearer ${token}`,
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        success: function(response) {
+            console.log("✅ Issues loaded:", response);
+            const issues = response.results || response;
+            displayRecentIssues(issues);
+            $('#loading-spinner').hide();
+        },
+        error: function(xhr) {
+            console.error("❌ Failed to load issues:", xhr);
+            
+            if (xhr.status === 401) {
+                localStorage.removeItem('access_token');
+                localStorage.removeItem('refresh_token');
+                $('#issues-container').html(`
+                    <div class="col-12 text-center py-4">
+                        <p class="text-muted">Session expired. Please <a href="/login/">login</a> again.</p>
+                    </div>
+                `);
+            } else {
+                $('#issues-container').html(`
+                    <div class="col-12 text-center py-4">
+                        <i class="fas fa-exclamation-triangle fa-2x text-danger mb-2"></i>
+                        <p class="text-muted">Unable to load issues. Please refresh.</p>
+                    </div>
+                `);
+            }
+            $('#loading-spinner').hide();
+        }
+    });
+}
+
+function displayRecentIssues(issues) {
+    const container = $('#issues-container');
+    container.empty();
+    
+    console.log("Displaying issues:", issues);
+    
+    if (!issues || issues.length === 0) {
+        container.html(`
+            <div class="col-12 text-center py-4">
+                <i class="fas fa-clipboard-list fa-3x text-muted mb-3"></i>
+                <p class="text-muted">No issues found</p>
+                <a href="/issues/create/" class="btn btn-primary mt-2">
+                    <i class="fas fa-plus me-2"></i>Report Issue
+                </a>
+            </div>
+        `);
+        return;
+    }
+    
+    // Show only first 3 issues
+    const recentIssues = issues.slice(0, 3);
+    
+    recentIssues.forEach(issue => {
+        let statusClass, statusDisplay;
+        
+        switch(issue.status) {
+            case 'pending':
+                statusClass = 'bg-warning text-dark';
+                statusDisplay = 'Pending';
+                break;
+            case 'in_progress':
+                statusClass = 'bg-info text-white';
+                statusDisplay = 'In Progress';
+                break;
+            case 'resolved':
+                statusClass = 'bg-success text-white';
+                statusDisplay = 'Resolved';
+                break;
+            case 'rejected':
+                statusClass = 'bg-danger text-white';
+                statusDisplay = 'Rejected';
+                break;
+            default:
+                statusClass = 'bg-secondary text-white';
+                statusDisplay = issue.status || 'Unknown';
+        }
+        
+        const issueCard = `
+            <div class="col-md-4 mb-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <h6 class="card-title mb-0">${issue.title}</h6>
+                            <span class="badge ${statusClass}">${statusDisplay}</span>
+                        </div>
+                        <p class="card-text small text-muted">
+                            <i class="fas fa-map-marker-alt me-1"></i>${issue.location || 'No location'}
+                        </p>
+                        <p class="card-text small">${issue.description.substring(0, 60)}${issue.description.length > 60 ? '...' : ''}</p>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <small class="text-muted">
+                                <i class="fas fa-user me-1"></i>${issue.created_by_details?.username || 'Unknown'}
+                            </small>
+                            <a href="/issues/${issue.id}/" class="btn btn-sm btn-outline-primary">View</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        container.append(issueCard);
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,320 @@
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block title %}My Assignments - Community Issues{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center">
+            <h2>
+                <i class="fas fa-tasks me-2"></i>My Assigned Issues
+            </h2>
+            <a href="/dashboard/" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Back to Dashboard
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Assignment Stats -->
+<div class="row mb-4">
+    <div class="col-md-4 mb-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <h6 class="card-title">Total Assigned</h6>
+                <h2 id="total-count" class="mb-0">0</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <div class="card bg-warning text-dark">
+            <div class="card-body">
+                <h6 class="card-title">In Progress</h6>
+                <h2 id="in-progress-count" class="mb-0">0</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <h6 class="card-title">Completed</h6>
+                <h2 id="completed-count" class="mb-0">0</h2>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Assignments List -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <ul class="nav nav-tabs card-header-tabs">
+                    <li class="nav-item">
+                        <a class="nav-link active" data-bs-toggle="tab" href="#in-progress-tab">In Progress</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-bs-toggle="tab" href="#completed-tab">Completed</a>
+                    </li>
+                </ul>
+            </div>
+            <div class="card-body">
+                <div class="tab-content">
+                    <!-- In Progress Tab -->
+                    <div class="tab-pane active" id="in-progress-tab">
+                        <div id="in-progress-list"></div>
+                    </div>
+                    
+                    <!-- Completed Tab -->
+                    <div class="tab-pane" id="completed-tab">
+                        <div id="completed-list"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Resolve Modal -->
+<div class="modal fade" id="resolveModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Resolve Issue</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="resolve-form">
+                <div class="modal-body">
+                    <input type="hidden" id="assignment-id" name="assignment_id">
+                    
+                    <div class="mb-3">
+                        <label for="resolution_notes" class="form-label">Resolution Notes</label>
+                        <textarea class="form-control" id="resolution_notes" name="resolution_notes" rows="3" required></textarea>
+                        <div class="form-text">Describe how you resolved this issue</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="resolution_photo" class="form-label">Upload Photo (Optional)</label>
+                        <input type="file" class="form-control" id="resolution_photo" name="resolution_photo" accept="image/*">
+                        <div class="form-text">Upload a photo of the resolved issue</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success">Mark as Resolved</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    loadAssignments();
+
+    function loadAssignments() {
+        const token = localStorage.getItem('access_token');
+        
+        if (!token) {
+            window.location.href = '/login/';
+            return;
+        }
+        
+        $.ajax({
+            url: '/api/assignments/worker/assigned/',
+            method: 'GET',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            success: function(assignments) {
+                displayAssignments(assignments);
+                updateStats(assignments);
+            },
+            error: function(xhr) {
+                console.error('Failed to load assignments:', xhr);
+                if (xhr.status === 401) {
+                    localStorage.removeItem('access_token');
+                    window.location.href = '/login/';
+                } else {
+                    showError('Failed to load assignments. Please refresh the page.');
+                }
+            }
+        });
+    }
+
+    function displayAssignments(assignments) {
+        const inProgressList = $('#in-progress-list');
+        const completedList = $('#completed-list');
+        
+        inProgressList.empty();
+        completedList.empty();
+        
+        if (!assignments || assignments.length === 0) {
+            inProgressList.html(`
+                <div class="text-center py-5">
+                    <i class="fas fa-check-circle fa-3x text-muted mb-3"></i>
+                    <h5 class="text-muted">No assignments yet</h5>
+                    <p class="text-muted">You'll see assigned issues here</p>
+                </div>
+            `);
+            return;
+        }
+        
+        assignments.forEach(assignment => {
+            const issue = assignment.issue_details;
+            const card = createAssignmentCard(assignment, issue);
+            
+            if (assignment.completed_at) {
+                completedList.append(card);
+            } else {
+                inProgressList.append(card);
+            }
+        });
+        
+        if (inProgressList.children().length === 0) {
+            inProgressList.html(`
+                <div class="text-center py-4">
+                    <p class="text-muted">No pending assignments</p>
+                </div>
+            `);
+        }
+        
+        if (completedList.children().length === 0) {
+            completedList.html(`
+                <div class="text-center py-4">
+                    <p class="text-muted">No completed assignments</p>
+                </div>
+            `);
+        }
+    }
+
+    function createAssignmentCard(assignment, issue) {
+        const statusClass = issue.status === 'in_progress' ? 'bg-warning' : 'bg-success';
+        const statusText = issue.status === 'in_progress' ? 'In Progress' : 'Completed';
+        
+        return `
+            <div class="card mb-3 assignment-card" data-assignment-id="${assignment.id}">
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-8">
+                            <h5 class="card-title">${issue.title}</h5>
+                            <p class="card-text text-muted">
+                                <i class="fas fa-map-marker-alt me-2"></i>${issue.location}<br>
+                                <i class="fas fa-tag me-2"></i>${issue.category_display || issue.category}
+                            </p>
+                            <p class="card-text">${issue.description.substring(0, 150)}${issue.description.length > 150 ? '...' : ''}</p>
+                            
+                            ${assignment.notes ? `
+                                <div class="alert alert-info py-2">
+                                    <small><strong>Assignment notes:</strong> ${assignment.notes}</small>
+                                </div>
+                            ` : ''}
+                            
+                            ${assignment.resolution_notes ? `
+                                <div class="alert alert-success py-2">
+                                    <small><strong>Resolution:</strong> ${assignment.resolution_notes}</small>
+                                </div>
+                            ` : ''}
+                        </div>
+                        
+                        <div class="col-md-4 text-end">
+                            <span class="badge ${statusClass} text-white mb-2">${statusText}</span>
+                            <p class="small text-muted mb-2">
+                                Assigned: ${new Date(assignment.assigned_at).toLocaleDateString()}
+                            </p>
+                            
+                            ${!assignment.completed_at && issue.status === 'in_progress' ? `
+                                <button class="btn btn-success btn-sm" onclick="openResolveModal(${assignment.id})">
+                                    <i class="fas fa-check-circle me-1"></i>Resolve
+                                </button>
+                            ` : ''}
+                            
+                            ${assignment.completed_at ? `
+                                <p class="small text-muted">
+                                    Completed: ${new Date(assignment.completed_at).toLocaleDateString()}
+                                </p>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function updateStats(assignments) {
+        const total = assignments.length;
+        const inProgress = assignments.filter(a => !a.completed_at).length;
+        const completed = assignments.filter(a => a.completed_at).length;
+        
+        $('#total-count').text(total);
+        $('#in-progress-count').text(inProgress);
+        $('#completed-count').text(completed);
+    }
+
+    // Open resolve modal
+    window.openResolveModal = function(assignmentId) {
+        $('#assignment-id').val(assignmentId);
+        $('#resolveModal').modal('show');
+    };
+
+    // Handle resolve form submission
+    $('#resolve-form').submit(function(e) {
+        e.preventDefault();
+        
+        const assignmentId = $('#assignment-id').val();
+        const formData = new FormData(this);
+        const token = localStorage.getItem('access_token');
+        
+        $.ajax({
+            url: `/api/assignments/${assignmentId}/update/`,
+            method: 'PATCH',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function(response) {
+                $('#resolveModal').modal('hide');
+                showSuccess('Issue marked as resolved!');
+                loadAssignments(); // Reload the list
+            },
+            error: function(xhr) {
+                showError('Failed to resolve issue. Please try again.');
+            }
+        });
+    });
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    function showSuccess(message) {
+        const alert = `<div class="alert alert-success alert-dismissible fade show">${message}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+        $('.messages-container').html(alert);
+        setTimeout(() => $('.alert').alert('close'), 3000);
+    }
+
+    function showError(message) {
+        const alert = `<div class="alert alert-danger alert-dismissible fade show">${message}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+        $('.messages-container').html(alert);
+    }
+});
+</script>
+{% endblock %}

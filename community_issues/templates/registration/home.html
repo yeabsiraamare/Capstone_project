@@ -1,0 +1,166 @@
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block title %}Dashboard - Community Issues{% endblock %}
+
+{% block content %}
+<!-- Welcome Section -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="dashboard-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h2 class="mb-2">Welcome, {{ user.username }}!</h2>
+                    <p class="mb-0">
+                        <i class="fas fa-map-marker-alt me-2"></i>
+                        {% if user.address %}{{ user.address }}{% else %}Please update your address{% endif %}
+                    </p>
+                </div>
+                <div class="text-end">
+                    <i class="fas fa-user-circle fa-4x"></i>
+                    <div class="mt-2">
+                        <span class="badge bg-light text-dark">{{ user.get_role_display }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3 mb-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-1">Total Issues</h6>
+                        <h2 class="mb-0">{{ total_issues|default:0 }}</h2>
+                    </div>
+                    <i class="fas fa-exclamation-circle fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-3">
+        <div class="card bg-warning text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-1">Pending</h6>
+                        <h2 class="mb-0">{{ pending_count|default:0 }}</h2>
+                    </div>
+                    <i class="fas fa-clock fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-1">In Progress</h6>
+                        <h2 class="mb-0">{{ in_progress_count|default:0 }}</h2>
+                    </div>
+                    <i class="fas fa-spinner fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-1">Resolved</h6>
+                        <h2 class="mb-0">{{ resolved_count|default:0 }}</h2>
+                    </div>
+                    <i class="fas fa-check-circle fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-bolt me-2"></i>Quick Actions
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3 mb-2">
+                        <a href="{% url 'issue-create' %}" class="btn btn-outline-primary w-100">
+                            <i class="fas fa-plus-circle me-2"></i>Report Issue
+                        </a>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <a href="{% url 'issue-list' %}" class="btn btn-outline-info w-100">
+                            <i class="fas fa-list me-2"></i>View All Issues
+                        </a>
+                    </div>
+                    {% if user.role == 'worker' %}
+                    <div class="col-md-3 mb-2">
+                        <a href="{% url 'worker-assignments' %}" class="btn btn-outline-warning w-100">
+                            <i class="fas fa-tasks me-2"></i>My Assignments
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% if user.role == 'admin' %}
+                    <div class="col-md-3 mb-2">
+                        <a href="{% url 'admin-analytics' %}" class="btn btn-outline-success w-100">
+                            <i class="fas fa-chart-bar me-2"></i>Analytics
+                        </a>
+                    </div>
+                    {% endif %}
+                    <div class="col-md-3 mb-2">
+                        <a href="{% url 'profile' %}" class="btn btn-outline-secondary w-100">
+                            <i class="fas fa-user-cog me-2"></i>Profile Settings
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Issues -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-history me-2"></i>Recent Issues
+                </h5>
+                <a href="{% url 'issue-list' %}" class="btn btn-sm btn-primary">View All</a>
+            </div>
+            <div class="card-body">
+                <div id="loading-spinner" class="text-center py-4" style="display: none;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+                <div id="issues-container" class="row">
+                    <!-- Issues will be loaded here via JavaScript -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    loadIssues({limit: 6}); // Load only 6 recent issues
+});
+</script>
+{% endblock %}
